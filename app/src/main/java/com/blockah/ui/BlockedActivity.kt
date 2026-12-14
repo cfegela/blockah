@@ -22,12 +22,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
@@ -39,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.blockah.BlockahApp
 import com.blockah.R
 import com.blockah.ui.theme.AccentPrimary
 import com.blockah.ui.theme.BlockahTheme
@@ -71,7 +74,9 @@ class BlockedActivity : ComponentActivity() {
             BlockahTheme {
                 BlockedScreen(
                     domain = currentDomain.value,
-                    onReturnToChrome = { navigateToChromeHome() }
+                    onReturnToChrome = { navigateToChromeHome() },
+                    onOverride = { overrideForFiveMinutes() },
+                    onOpenSettings = { openAppSettings() }
                 )
             }
         }
@@ -107,6 +112,43 @@ class BlockedActivity : ComponentActivity() {
         finish()
     }
 
+    /** Opens Blockah's main screen (blocklist and service settings). */
+    private fun openAppSettings() {
+        startActivity(Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        })
+        finish()
+    }
+
+    /**
+     * Allows the blocked domain for 5 minutes and reopens the originally requested URL in Chrome.
+     */
+    private fun overrideForFiveMinutes() {
+        val domain = currentDomain.value
+        BlockahApp.instance.repository.grantOverride(domain)
+
+        val browserPackage = intent.getStringExtra(EXTRA_PACKAGE_NAME) ?: "com.android.chrome"
+        val source = intent.getStringExtra(EXTRA_SOURCE_URL)?.trim().orEmpty()
+        val target = when {
+            source.startsWith("http://") || source.startsWith("https://") -> source
+            source.isNotEmpty() && !source.contains(" ") -> "https://$source"
+            else -> "https://$domain"
+        }
+        val chromeIntent = Intent(Intent.ACTION_VIEW, Uri.parse(target)).apply {
+            setPackage(browserPackage)
+            putExtra(Browser.EXTRA_APPLICATION_ID, browserPackage)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        try {
+            startActivity(chromeIntent)
+        } catch (_: Exception) {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            })
+        }
+        finish()
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (System.currentTimeMillis() - createdTime < 600L) {
@@ -126,7 +168,9 @@ class BlockedActivity : ComponentActivity() {
 @Composable
 fun BlockedScreen(
     domain: String,
-    onReturnToChrome: () -> Unit
+    onReturnToChrome: () -> Unit,
+    onOverride: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     Box(
         modifier = Modifier
@@ -220,6 +264,42 @@ fun BlockedScreen(
                     text = "Return to Chrome",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Secondary action: temporary override
+            TextButton(
+                onClick = onOverride,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Text(
+                    text = "Allow for 5 minutes",
+                    fontSize = 14.sp,
+                    color = TextSecondary
+                )
+            }
+
+            TextButton(
+                onClick = onOpenSettings,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                    text = "Blockah settings",
+                    fontSize = 14.sp,
+                    color = TextSecondary
                 )
             }
         }

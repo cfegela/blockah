@@ -12,8 +12,8 @@ android {
         applicationId = "com.blockah"
         minSdk = 26
         targetSdk = 35
-        versionCode = 261023
-        versionName = "1.0.0"
+        versionCode = 261024
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
